@@ -1,4 +1,4 @@
-use super::clean_nvidia_compiler_mappings;
+use super::clean_cold_start_mappings;
 
 #[test]
 fn clean_compiler_pages() {
@@ -6,10 +6,22 @@ fn clean_compiler_pages() {
 7f100000-7f200000 r-xp 00000000 00:01 42 /usr/lib/libnvidia-gpucomp.so.610\n\
 Anonymous:             0 kB\n\
 Private_Dirty:         0 kB\n\
+Shared_Dirty:          0 kB\n\
+7f200000-7f300000 r-xp 00000000 00:01 43 /usr/lib/libnvidia-glvkspirv.so.620.85.02\n\
+Anonymous:             0 kB\n\
+Private_Dirty:         0 kB\n\
+Shared_Dirty:          0 kB\n\
+7f300000-7f500000 r-xp 00000000 00:01 44 /usr/lib/libLLVM.so.23.1\n\
+Anonymous:             0 kB\n\
+Private_Dirty:         0 kB\n\
+Shared_Dirty:          0 kB\n\
+7f500000-7f600000 r--p 00000000 00:01 45 /usr/lib/libvulkan_radeon.so\n\
+Anonymous:             0 kB\n\
+Private_Dirty:         0 kB\n\
 Shared_Dirty:          0 kB\n";
-    let mappings = clean_nvidia_compiler_mappings(smaps);
-    let (_, len) = mappings.first().expect("mapping");
-    assert_eq!(*len, 0x10_0000);
+    let mappings = clean_cold_start_mappings(smaps);
+    let lens: Vec<usize> = mappings.into_iter().map(|(_, len)| len).collect();
+    assert_eq!(lens, vec![0x10_0000, 0x10_0000, 0x20_0000, 0x10_0000]);
 }
 
 #[test]
@@ -19,9 +31,9 @@ fn rejects_dirty_pages() {
 Anonymous:             0 kB\n\
 7f200000-7f300000 r--p 0 00:01 42 /usr/lib/libnvidia-gpucomp.so.610\n\
 Private_Dirty:         4 kB\n\
-7f300000-7f400000 r-xp 0 00:01 42 /usr/lib/libnvidia-gpucomp.so.610\n\
+7f300000-7f400000 r-xp 0 00:01 42 /usr/lib/libLLVM.so.23.1\n\
 Anonymous:             4 kB\n\
 7f400000-7f500000 r-xp 0 00:01 42 /usr/lib/libavcodec.so\n\
 Anonymous:             0 kB\n";
-    assert!(clean_nvidia_compiler_mappings(smaps).is_empty());
+    assert!(clean_cold_start_mappings(smaps).is_empty());
 }

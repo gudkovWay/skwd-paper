@@ -17,13 +17,21 @@ mod imp {
         });
     }
 
+    const COLD_START_LIBS: &[&str] = &[
+        "libnvidia-gpucomp.so",
+        "libnvidia-glvkspirv.so",
+        "libnvidia-rtcore.so",
+        "libLLVM.so",
+        "libvulkan_radeon.so",
+    ];
+
     fn reclaim_cold_start_pages() {
         let Ok(smaps) = std::fs::read_to_string("/proc/self/smaps") else {
             return;
         };
         let mut reclaimed = 0usize;
         let mut mappings = 0usize;
-        for (start, len) in clean_nvidia_compiler_mappings(&smaps) {
+        for (start, len) in clean_cold_start_mappings(&smaps) {
             // Clean file-backed pages fault back on demand; dirty or anonymous ones would not.
             if unsafe { libc::madvise(start.cast(), len, libc::MADV_DONTNEED) } == 0 {
                 reclaimed = reclaimed.saturating_add(len);
@@ -37,7 +45,7 @@ mod imp {
             tracing::info!(
                 mappings,
                 virtual_mib = reclaimed / (1024 * 1024),
-                "skwd-wall-vk: released clean NVIDIA compiler pages"
+                "skwd-wall-vk: released clean cold-start driver pages"
             );
         }
     }
@@ -56,7 +64,7 @@ mod imp {
         if !permissions.starts_with('r') || permissions.as_bytes().get(1) == Some(&b'w') {
             return None;
         }
-        if !line.contains("libnvidia-gpucomp.so") {
+        if !COLD_START_LIBS.iter().any(|lib| line.contains(lib)) {
             return None;
         }
         let (start, end) = range.split_once('-')?;
@@ -69,7 +77,7 @@ mod imp {
         })
     }
 
-    fn clean_nvidia_compiler_mappings(smaps: &str) -> Vec<(*mut libc::c_void, usize)> {
+    fn clean_cold_start_mappings(smaps: &str) -> Vec<(*mut libc::c_void, usize)> {
         fn finish(mapping: Option<Mapping>, out: &mut Vec<(*mut libc::c_void, usize)>) {
             if let Some(mapping) = mapping.filter(|mapping| mapping.clean) {
                 out.push((mapping.start, mapping.len));

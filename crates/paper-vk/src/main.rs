@@ -29,15 +29,35 @@ fn version_requested(arguments: &[String]) -> bool {
     arguments.get(1).is_some_and(|argument| argument == "--version" || argument == "-V")
 }
 
+fn sanitize_vulkan_layer_env() {
+    if std::env::var_os("SKWD_VK_ALLOW_LAYERS").as_deref() == Some(std::ffi::OsStr::new("1")) {
+        return;
+    }
+    // SAFETY: invoked at process entry in main() before any worker threads are spawned.
+    unsafe {
+        std::env::remove_var("VK_INSTANCE_LAYERS");
+        if std::env::var_os("VK_LOADER_LAYERS_DISABLE").is_none_or(|value| value.is_empty()) {
+            std::env::set_var("VK_LOADER_LAYERS_DISABLE", "~all~");
+        }
+        if std::env::var_os("DISABLE_LAYER_NV_PRESENT_1").is_none() {
+            std::env::set_var("DISABLE_LAYER_NV_PRESENT_1", "1");
+        }
+        if std::env::var_os("DLSSNR_DISABLE").is_none() {
+            std::env::set_var("DLSSNR_DISABLE", "1");
+        }
+    }
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().collect();
-    #[cfg(all(target_os = "linux", feature = "shared-device"))]
-    if health::child_requested(&arguments) {
-        std::process::exit(health::child(&arguments));
-    }
     if version_requested(&arguments) {
         println!("skwd-wall-vk {}", env!("CARGO_PKG_VERSION"));
         return;
+    }
+    sanitize_vulkan_layer_env();
+    #[cfg(all(target_os = "linux", feature = "shared-device"))]
+    if health::child_requested(&arguments) {
+        std::process::exit(health::child(&arguments));
     }
     paper_log::init_tracing("skwd-wall-vk");
     sandbox::arm_reexec();
